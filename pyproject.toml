@@ -1,0 +1,9 @@
+[project]
+name = "hansyashinkei"
+version = "0.1.0"
+description = "Arduino UNO互換ボードを使った反射神経ゲーム"
+readme = "README.md"
+requires-python = ">=3.13"
+dependencies = [
+    "pyserial>=3.5",
+]
