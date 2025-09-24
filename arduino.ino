@@ -1,10 +1,10 @@
-const int ledPins[2] = {8, 9};
-const int buttonPins[2] = {2, 3};
+const int ledPins[3] = {8, 9, 10};
+const int buttonPins[3] = {2, 3, 4};
 
 unsigned long reactionTimes[6]; // 反応時間を記録
 
 void setup() {
-  for (int i = 0; i < 2; i++) {
+  for (int i = 0; i < 3; i++) {
     pinMode(ledPins[i], OUTPUT);
     pinMode(buttonPins[i], INPUT_PULLUP);
   }
@@ -17,7 +17,7 @@ void playGame() {
     int delayTime = random(1000, 3000); // ランダム待機
     delay(delayTime);
 
-    int ledIndex = random(0, 2);  // ランダムLED選択
+    int ledIndex = random(0, 3);  // ランダムLED選択
     digitalWrite(ledPins[ledIndex], HIGH);
     unsigned long startTime = millis();
 
@@ -47,8 +47,6 @@ void playGame() {
 
 void loop() {
   playGame();
-
-  // PCから「restart」コマンドが来るまで待機
   while (true) {
     if (Serial.available()) {
       String cmd = Serial.readStringUntil('\n');

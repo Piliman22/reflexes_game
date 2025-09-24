@@ -3,10 +3,14 @@ import tkinter as tk
 from tkinter import simpledialog, messagebox
 import json
 import re
+import winsound
 
 SERIAL_PORT = 'COM4'
 BAUD_RATE = 9600
 JSON_FILE = "ranking.json"
+START_SOUND = "assets/start.wav"
+FINISH_SOUND = "assets/finish.wav"
+PUSH_SOUND = "assets/push.wav"
 
 ser = serial.Serial(SERIAL_PORT, BAUD_RATE)
 reaction_times = []
@@ -38,27 +42,56 @@ def read_from_arduino():
                 time = int(match.group(1))
                 reaction_times.append(time)
                 print(f"反応時間: {time} ms")
+                try:
+                    winsound.PlaySound(PUSH_SOUND, winsound.SND_FILENAME | winsound.SND_ASYNC)
+                except Exception as e:
+                    print("音の再生に失敗しました。", e)
+
         elif line.startswith("End of game"):
+            try:
+                winsound.PlaySound(FINISH_SOUND, winsound.SND_FILENAME | winsound.SND_ASYNC)
+            except Exception as e:
+                print("音の再生に失敗しました。", e)
             break
 
-def show_ranking():
-    """ランキングを表示する関数"""
+def show_ranking(selected_name=None):
+    """ランキングを表示する関数（自動スクロール対応）"""
     try:
         with open(JSON_FILE, "r", encoding="utf-8") as f:
             data = json.load(f)
     except (FileNotFoundError, json.JSONDecodeError):
         data = []
 
-    if not data:
-        ranking_text = "まだランキングはありません"
-    else:
-        # 平均でソート（速い順）
-        sorted_data = sorted(data, key=lambda x: x["average"])
-        ranking_text = "ランキング（名前と平均反応時間）:\n"
-        for i, entry in enumerate(sorted_data):
-            ranking_text += f"{i+1}位: {entry['name']} 平均: {entry['average']:.1f} ms\n"
+    # 平均でソート（速い順）
+    sorted_data = sorted(data, key=lambda x: x["average"])
+    # Canvas内のFrameをクリア
+    for widget in ranking_frame.winfo_children():
+        widget.destroy()
 
-    ranking_label.config(text=ranking_text)
+    if not sorted_data:
+        tk.Label(ranking_frame, text="まだランキングはありません", font=("Arial", 12)).pack()
+    else:
+        for i, entry in enumerate(sorted_data):
+            color = "hotpink" if selected_name and entry["name"] == selected_name else "black"
+            tk.Label(
+                ranking_frame,
+                text=f"{i+1}位: {entry['name']} 平均: {entry['average']:.1f} ms",
+                font=("Arial", 12),
+                fg=color,
+                anchor="w",
+                width=40
+            ).pack()
+
+        # 自動スクロール
+        def scroll():
+            canvas.yview_scroll(1, "units")
+            if canvas.yview()[1] < 1.0:
+                root.after(100, scroll)
+            else:
+                canvas.yview_moveto(0)
+        root.after(500, scroll)
+
+    return sorted_data
 
 def update_average_label():
     """平均反応時間をラベルに表示する関数"""
@@ -72,6 +105,10 @@ def send_restart():
     """Arduinoにrestartコマンドだけ送る関数"""
     ser.reset_input_buffer()
     ser.write(b'restart\n')
+    try:
+        winsound.PlaySound(START_SOUND, winsound.SND_FILENAME | winsound.SND_ASYNC)
+    except Exception as e:
+        print("音の再生に失敗しました。", e)
     print("restartコマンドを送信")
 
 def start_game():
@@ -94,7 +131,13 @@ def ask_for_name():
         print(f"名前: {name} が登録されました")
         save_to_json(name, reaction_times)
         update_average_label()
-        show_ranking()
+        sorted_data = show_ranking(selected_name=name)
+        # 自分の順位を探してポップアップ
+        rank = next((i+1 for i, entry in enumerate(sorted_data) if entry["name"] == name), None)
+        if rank:
+            messagebox.showinfo("順位発表", f"{name}さんの順位は {rank}位 です")
+        else:
+            messagebox.showinfo("順位発表", "順位が見つかりませんでした。スタッフに問い合わせてください。")
     else:
         print("名前が入力されませんでした")
 
@@ -107,8 +150,19 @@ average_label.pack(pady=10)
 start_button = tk.Button(root, text="ゲーム開始", command=start_game, font=("Arial", 16))
 start_button.pack(pady=20)
 
-ranking_label = tk.Label(root, text="ランキング（名前と平均反応時間）:\nまだランキングはありません", font=("Arial", 12), justify="left")
-ranking_label.pack(pady=10)
+# ランキング表示部分（スクロール対応）
+canvas = tk.Canvas(root, height=200)
+ranking_frame = tk.Frame(canvas)
+scrollbar = tk.Scrollbar(root, orient="vertical", command=canvas.yview)
+canvas.configure(yscrollcommand=scrollbar.set)
+
+canvas.pack(side="left", fill="both", expand=True, pady=10)
+scrollbar.pack(side="right", fill="y")
+canvas.create_window((0, 0), window=ranking_frame, anchor="nw")
+
+def on_frame_configure(event):
+    canvas.configure(scrollregion=canvas.bbox("all"))
+ranking_frame.bind("<Configure>", on_frame_configure)
 
 show_ranking()  # 起動時にもランキング表示
 
