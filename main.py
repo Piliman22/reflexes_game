@@ -46,6 +46,8 @@ def read_from_arduino():
                     winsound.PlaySound(PUSH_SOUND, winsound.SND_FILENAME | winsound.SND_ASYNC)
                 except Exception as e:
                     print("音の再生に失敗しました。", e)
+            if "ペナルティ加算" in line:
+                print("ペナルティが加算されました。")
 
         elif line.startswith("End of game"):
             try:
@@ -124,6 +126,27 @@ def start_game():
     ask_for_name()
     is_waiting_for_name = False
 
+def calculate_score(avg_time):
+    """平均反応時間をスコアに変換する関数"""
+    # 最大スコア100、最小スコア0
+    max_time = 1000  # 反応時間が遅い場合（例: 1000ms）
+    min_time = 200   # 反応時間が速い場合（例: 200ms）
+    if avg_time <= min_time:
+        return 100
+    elif avg_time >= max_time:
+        return 0
+    else:
+        return int(100 - (avg_time - min_time) * 100 / (max_time - min_time))
+
+def get_grade(score):
+    """スコアに応じた評価を返す関数"""
+    if score >= 80:  # スコア80以上でA
+        return "A"
+    elif score >= 50:  # スコア50以上でB
+        return "B"
+    else:  # スコア50未満でC
+        return "C"
+
 def ask_for_name():
     global is_waiting_for_name
     name = simpledialog.askstring("名前の入力", "名前を入力してね:")
@@ -134,8 +157,11 @@ def ask_for_name():
         sorted_data = show_ranking(selected_name=name)
         # 自分の順位を探してポップアップ
         rank = next((i+1 for i, entry in enumerate(sorted_data) if entry["name"] == name), None)
+        avg_time = sum(reaction_times) / len(reaction_times) if reaction_times else 0
+        score = calculate_score(avg_time)
+        grade = get_grade(score)
         if rank:
-            messagebox.showinfo("順位発表", f"{name}さんの順位は {rank}位 です")
+            messagebox.showinfo("順位発表", f"{name}さんの順位は {rank}位 です\nスコア: {score}\n評価: {grade}")
         else:
             messagebox.showinfo("順位発表", "順位が見つかりませんでした。スタッフに問い合わせてください。")
     else:
